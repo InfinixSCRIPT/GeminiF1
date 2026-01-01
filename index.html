@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Ultimate F1: Grand Prix 100k</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: white;
+            user-select: none;
+        }
+
+        #gameCanvas {
+            display: block;
+            margin: 0 auto;
+            background: #2c3e50; /* Çim rengi varsayılan */
+        }
+
+        /* HUD (Gösterge Paneli) Tasarımı */
+        #hud {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 10;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 5px solid #e10600; /* F1 Kırmızısı */
+            width: 250px;
+        }
+
+        .hud-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .hud-label { color: #aaa; font-size: 14px; }
+        .hud-value { color: #fff; }
+        .hud-big { font-size: 32px; color: #fff; text-align: right; }
+        
+        #pos-box {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0,0,0,0.8);
+            padding: 10px 20px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        #current-pos { font-size: 48px; font-weight: 800; color: #fff; }
+        #total-cars { font-size: 14px; color: #ccc; }
+
+        #controls-hint {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            font-size: 14px;
+            color: rgba(255,255,255,0.5);
+            pointer-events: none;
+        }
+
+        /* Nitro Bar */
+        #nitro-container {
+            margin-top: 10px;
+            width: 100%;
+            height: 6px;
+            background: #333;
+            border-radius: 3px;
+        }
+        #nitro-bar {
+            width: 100%;
+            height: 100%;
+            background: #00ffcc;
+            border-radius: 3px;
+            transition: width 0.1s;
+        }
+        
+        /* Finish Screen */
+        #finish-screen {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+        }
+        button {
+            padding: 15px 30px;
+            font-size: 20px;
+            background: #e10600;
+            color: white;
+            border: none;
+            cursor: pointer;
+            border-radius: 5px;
+            margin-top: 20px;
+        }
+        button:hover { background: #ff3333; }
+    </style>
+</head>
+<body>
+
+    <div id="hud">
+        <div class="hud-row">
+            <span class="hud-label">HIZ</span>
+            <span class="hud-value" id="speed-display">0 <span style="font-size:12px">km/h</span></span>
+        </div>
+        <div class="hud-row">
+            <span class="hud-label">KALAN MESAFE</span>
+            <span class="hud-value" id="dist-display">100.000m</span>
+        </div>
+        <div id="nitro-container"><div id="nitro-bar"></div></div>
+    </div>
+
+    <div id="pos-box">
+        <div style="font-size:12px; color:#e10600; font-weight:bold">POS</div>
+        <div id="current-pos">20</div>
+        <div id="total-cars">/ 20</div>
+    </div>
+
+    <div id="finish-screen">
+        <h1 id="finish-title" style="font-size: 60px; color: white;">YARIŞ BİTTİ</h1>
+        <h2 id="finish-result" style="color: #e10600;">Sıralama: 1.</h2>
+        <button onclick="location.reload()">Tekrar Yarış</button>
+    </div>
+
+    <div id="controls-hint">YÖN TUŞLARI: Sürüş | BOŞLUK: Nitro</div>
+
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+/**
+ * OYUN MOTORU AYARLARI
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// Tam ekran yap
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const SETTINGS = {
+    roadWidth: 500,
+    totalDistance: 100000, // 100.000 metre
+    cameraHeight: 200,     // Kameranın araca göre konumu
+    friction: 0.96,
+    turnSpeed: 0.08,
+    accel: 0.2,
+    maxSpeed: 25,          // Oyuncu max hızı
+    nitroSpeed: 35,
+    grassDrag: 0.90,       // Çimde yavaşlama
+    aiCount: 19            // Yapay zeka araç sayısı
+};
+
+// Global Değişkenler
+let gameActive = true;
+let cars = [];
+let player;
+let roadSegments = [];
+let cameraY = 0;
+let keys = {};
+
+// Giriş Dinleyicileri
+window.addEventListener('keydown', e => keys[e.code] = true);
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+/**
+ * YOL ÜRETİMİ (Sonsuz virajlı yol mantığı)
+ * Yolu segmentlere bölüyoruz. Her segmentin bir x ofseti (virajı) var.
+ */
+function generateRoad() {
+    // Yolu parça parça oluşturmuyoruz, matematiksel bir fonksiyonla (Sinus) anlık hesaplayacağız.
+    // Ancak görselleştirme için segmentleri çizim döngüsünde halledeceğiz.
+}
+
+function getRoadCurve(yPosition) {
+    // Perlin noise benzeri basit bir viraj fonksiyonu
+    // Y pozisyonuna göre yolun merkezinin X kaymasını hesaplar
+    const scale1 = 0.001; 
+    const scale2 = 0.0004;
+    // İki farklı sinüs dalgasını karıştırarak daha doğal virajlar
+    return (Math.sin(yPosition * scale1) * 300) + (Math.sin(yPosition * scale2) * 500);
+}
+
+/**
+ * ARAÇ SINIFI
+ */
+class Car {
+    constructor(x, y, color, isPlayer = false) {
+        this.x = x;
+        this.y = y;
+        this.width = 44; // F1 aracı genişliği
+        this.height = 80; // F1 aracı uzunluğu
+        this.color = color;
+        this.isPlayer = isPlayer;
+        
+        this.speed = 0;
+        this.angle = 0;
+        this.maxSpeed = isPlayer ? SETTINGS.maxSpeed : (SETTINGS.maxSpeed * 0.85 + Math.random() * 5); // AI hızı değişken
+        
+        this.nitroAmount = 100;
+        this.distanceTraveled = 0;
+        
+        // AI için hedef
+        this.aiOffset = (Math.random() - 0.5) * (SETTINGS.roadWidth * 0.6);
+        this.laneChangeTimer = 0;
+    }
+
+    update() {
+        if (!gameActive) return;
+
+        // --- OYUNCU KONTROLLERİ ---
+        if (this.isPlayer) {
+            // Gaz
+            if (keys['ArrowUp'] || keys['KeyW']) {
+                this.speed += SETTINGS.accel;
+            }
+            // Fren / Geri
+            if (keys['ArrowDown'] || keys['KeyS']) {
+                this.speed -= SETTINGS.accel;
+            }
+            
+            // Direksiyon (Sadece hareket ederken döner)
+            if (Math.abs(this.speed) > 0.5) {
+                if (keys['ArrowLeft'] || keys['KeyA']) this.angle -= SETTINGS.turnSpeed;
+                if (keys['ArrowRight'] || keys['KeyD']) this.angle += SETTINGS.turnSpeed;
+            }
+
+            // Nitro
+            if (keys['Space'] && this.nitroAmount > 0) {
+                this.speed += 0.5;
+                this.nitroAmount -= 0.5;
+                if (this.speed > SETTINGS.nitroSpeed) this.speed = SETTINGS.nitroSpeed;
+            } else {
+                if (this.speed > this.maxSpeed) this.speed *= 0.98; // Nitrodan sonra yavaşlama
+                if (this.nitroAmount < 100) this.nitroAmount += 0.1; // Nitro dolumu
+            }
+        } 
+        // --- AI KONTROLLERİ ---
+        else {
+            // Yolu takip etme mantığı
+            const roadCenterX = canvas.width / 2 + getRoadCurve(this.y);
+            const targetX = roadCenterX + this.aiOffset;
+            
+            // Hedefe dön
+            const dx = targetX - this.x;
+            const targetAngle = dx * 0.002; // Basit açı hesaplama
+            
+            // Yumuşak dönüş
+            this.angle += (targetAngle - this.angle) * 0.1;
+            
+            // Hızlan
+            if (this.speed < this.maxSpeed) {
+                this.speed += SETTINGS.accel * 0.5;
+            }
+            
+            // Basit şerit değiştirme yapay zekası
+            this.laneChangeTimer++;
+            if(this.laneChangeTimer > 200) {
+                 this.aiOffset = (Math.random() - 0.5) * (SETTINGS.roadWidth * 0.7);
+                 this.laneChangeTimer = 0;
+            }
+        }
+
+        // --- FİZİK MOTORU ---
+        
+        // Hız vektörlerini uygula
+        this.x += Math.sin(this.angle) * this.speed;
+        this.y -= Math.cos(this.angle) * this.speed; // Y yukarı doğru azalır
+
+        // Sürtünme
+        this.speed *= SETTINGS.friction;
+
+        // Yol dışı kontrolü (Çim)
+        const roadCenterCurrent = canvas.width / 2 + getRoadCurve(this.y);
+        const distFromCenter = Math.abs(this.x - roadCenterCurrent);
+        
+        if (distFromCenter > SETTINGS.roadWidth / 2) {
+            // Çimdesin!
+            this.speed *= SETTINGS.grassDrag;
+            
+            // Partikel efekti eklenebilir ama basit tutalım:
+            // Titreşim
+            if (this.speed > 2) {
+                this.x += (Math.random() - 0.5) * 2;
+            }
+        }
+
+        // Mesafe takibi (Oyuncu için bitiş çizgisi kontrolü)
+        this.distanceTraveled += this.speed;
+
+        // Araç sınırlarını (Açıyı düzelt)
+        if (Math.abs(this.angle) > 1.2) {
+            this.angle = Math.sign(this.angle) * 1.2; // Spin atmayı engelle
+        }
+    }
+
+    draw() {
+        // Kameraya göre çizim pozisyonu
+        // Oyuncu ekranın altında sabit kalır (Y ekseninde), dünya onun etrafında döner gibi görünür ama
+        // burada Top-Down olduğu için kamerayı oyuncunun Y'sine kilitleriz.
+        
+        const screenX = this.x;
+        const screenY = this.y - (player.y - (canvas.height - 200));
+
+        // Eğer ekran dışındaysa çizme (Performans)
+        if (screenY < -100 || screenY > canvas.height + 100) return;
+
+        ctx.save();
+        ctx.translate(screenX, screenY);
+        ctx.rotate(this.angle);
+
+        // --- DETAYLI F1 ARACI ÇİZİMİ ---
+        
+        // Gölge
+        ctx.fillStyle = "rgba(0,0,0,0.3)";
+        ctx.beginPath();
+        ctx.ellipse(0, 10, this.width/1.8, this.height/1.8, 0, 0, Math.PI*2);
+        ctx.fill();
+
+        // Tekerlekler (Siyah dikdörtgenler)
+        ctx.fillStyle = "#111";
+        // Sol Ön
+        ctx.fillRect(-this.width/2 - 4, -this.height/2 + 5, 8, 16);
+        // Sağ Ön
+        ctx.fillRect(this.width/2 - 4, -this.height/2 + 5, 8, 16);
+        // Sol Arka (Daha kalın)
+        ctx.fillRect(-this.width/2 - 5, this.height/2 - 20, 10, 18);
+        // Sağ Arka
+        ctx.fillRect(this.width/2 - 5, this.height/2 - 20, 10, 18);
+
+        // Gövde (Renk)
+        ctx.fillStyle = this.color;
+        // Ana gövde
+        ctx.beginPath();
+        ctx.moveTo(-this.width/4, -this.height/2 + 15);
+        ctx.lineTo(this.width/4, -this.height/2 + 15); // Burun
+        ctx.lineTo(this.width/2.5, 0); // Sidepod başı
+        ctx.lineTo(this.width/3, this.height/2 - 10); // Motor kapağı arkası
+        ctx.lineTo(-this.width/3, this.height/2 - 10);
+        ctx.lineTo(-this.width/2.5, 0);
+        ctx.fill();
+
+        // Ön Kanat (Karmaşık şekil)
+        ctx.fillStyle = "#333"; // Karbon fiber rengi
+        ctx.beginPath();
+        ctx.moveTo(-this.width/2 - 2, -this.height/2 + 5);
+        ctx.lineTo(this.width/2 + 2, -this.height/2 + 5);
+        ctx.lineTo(0, -this.height/2 - 5); // Burun ucu
+        ctx.fill();
+
+        // Arka Kanat (Spoiler)
+        ctx.fillStyle = this.color; // Araç renginde spoiler
+        ctx.fillRect(-this.width/2 + 2, this.height/2 - 10, this.width - 4, 8);
+        ctx.fillStyle = "#111"; // Spoiler ayağı
+        ctx.fillRect(-this.width/2 + 2, this.height/2 - 12, this.width - 4, 2);
+
+        // Kokpit (Sürücü)
+        ctx.fillStyle = "#222";
+        ctx.beginPath();
+        ctx.arc(0, 5, 6, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Kask (Sarı)
+        ctx.fillStyle = "#ffcc00";
+        ctx.beginPath();
+        ctx.arc(0, 5, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+}
+
+/**
+ * OYUN BAŞLATMA
+ */
+function init() {
+    // Oyuncuyu oluştur (En arkadan başlasın biraz heyecan olsun)
+    player = new Car(canvas.width / 2, 0, '#e10600', true); // Ferrari Kırmızısı
+    cars.push(player);
+
+    // Yapay Zeka Araçları
+    const colors = ['#00d2be', '#061D42', '#ff8700', '#C92D4B', '#245C4F']; // Mercedes, RedBull, McLaren, Alfa, Aston renkleri
+    
+    for (let i = 0; i < SETTINGS.aiCount; i++) {
+        // AI'ları oyuncunun önüne, yola yayarak yerleştir
+        const startY = -200 - (i * 150); 
+        const roadX = canvas.width / 2 + getRoadCurve(startY);
+        const offsetX = (Math.random() - 0.5) * (SETTINGS.roadWidth * 0.8);
+        
+        const aiCar = new Car(roadX + offsetX, startY, colors[i % colors.length]);
+        cars.push(aiCar);
+    }
+    
+    requestAnimationFrame(gameLoop);
+}
+
+/**
+ * ÇARPIŞMA KONTROLÜ
+ */
+function checkCollisions() {
+    for (let i = 0; i < cars.length; i++) {
+        for (let j = i + 1; j < cars.length; j++) {
+            const c1 = cars[i];
+            const c2 = cars[j];
+
+            // Basit mesafe bazlı çarpışma
+            const dx = c1.x - c2.x;
+            const dy = c1.y - c2.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            
+            if (dist < 40) { // Çarpışma var
+                // Fiziksel tepki: Birbirlerini itme
+                const angle = Math.atan2(dy, dx);
+                const force = 2.0;
+
+                c1.x += Math.cos(angle) * force;
+                c1.y += Math.sin(angle) * force;
+                c2.x -= Math.cos(angle) * force;
+                c2.y -= Math.sin(angle) * force;
+
+                // Hız transferi (Çarpınca biraz yavaşlama)
+                c1.speed *= 0.95;
+                c2.speed *= 0.95;
+            }
+        }
+    }
+}
+
+/**
+ * ÇİZİM FONKSİYONLARI
+ */
+function drawRoad() {
+    const startY = player.y - (canvas.height - 200);
+    const viewHeight = canvas.height + 200;
+    
+    // Çim Arkaplan
+    ctx.fillStyle = "#2c8f2c"; // Yeşil
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Yol Çizimi (Segmentler halinde)
+    // Performans için her pikseli çizmiyoruz, şerit şerit çiziyoruz
+    const segmentSize = 20;
+    const drawDistance = canvas.height / segmentSize + 5;
+
+    // Asfalt
+    ctx.lineWidth = SETTINGS.roadWidth;
+    ctx.strokeStyle = "#555";
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    
+    ctx.beginPath();
+    
+    // Yolu çizmek için ekranın üstünden altına kadar noktaları hesapla
+    // Ekrandaki Y koordinatını oyundaki Y koordinatına çevirmemiz lazım
+    let startScreenY = canvas.height + 50;
+    let worldY = startY + (canvas.height - startScreenY);
+    
+    // İlk nokta
+    let firstX = canvas.width / 2 + getRoadCurve(player.y + 200);
+    ctx.moveTo(firstX, canvas.height + 200);
+
+    for (let i = -5; i < drawDistance; i++) {
+        let screenY = canvas.height - (i * segmentSize);
+        let currentWorldY = player.y - (canvas.height - 200) - (canvas.height - screenY);
+        
+        // Kamera yukarıyı gösteriyor, Y azalıyor.
+        // currentWorldY aslında player.y'den daha küçük (ileri gittikçe Y azalıyor)
+        // Düzeltme: Koordinat sistemimizde YUKARI gitmek Y'yi azaltır.
+        
+        // Ekranda render edilecek yol parçası
+        let renderY = player.y - (canvas.height - 200); // Ekranın altı (Dünya koordinatı)
+        
+        // Döngüyü tersten kuralım daha kolay:
+        // Oyuncunun olduğu yerden ileriye doğru (ekranın altına doğru değil, üstüne doğru)
+        // Oyunda ileri = Y azalıyor.
+    }
+    
+    // Basit yol çizimi: Çok sayıda dikdörtgen veya çizgi yerine
+    // Yolu "path" olarak çizmek en iyisi.
+    
+    ctx.beginPath();
+    // Ekranın altından biraz aşağısı
+    let baseWorldY = player.y + 200; 
+    let baseX = canvas.width/2 + getRoadCurve(baseWorldY);
+    ctx.moveTo(baseX, canvas.height + 100);
+
+    // Ekranın üstüne doğru (Y azalarak)
+    for(let sy = canvas.height + 100; sy > -100; sy -= 20) {
+        // Ekran Y'sinden Dünya Y'sine
+        let distFromPlayer = (canvas.height - 200) - sy; 
+        let wY = player.y - distFromPlayer;
+        
+        let rX = canvas.width/2 + getRoadCurve(wY);
+        ctx.lineTo(rX, sy);
+    }
+    ctx.stroke();
+
+    // Kenar Taşları (Kerbs) - Kırmızı Beyaz
+    ctx.lineWidth = SETTINGS.roadWidth + 40;
+    ctx.strokeStyle = "#e10600"; // Kırmızı
+    ctx.setLineDash([40, 40]); // Kesik çizgi
+    ctx.lineDashOffset = -player.y * 0.5; // Hareket hissi
+    ctx.stroke();
+    
+    ctx.strokeStyle = "#ffffff"; // Beyaz
+    ctx.lineDashOffset = -player.y * 0.5 + 40;
+    ctx.stroke();
+    
+    ctx.setLineDash([]); // Sıfırla
+
+    // Asfaltı tekrar çiz (Kenarların üzerine binmesin diye üste)
+    ctx.lineWidth = SETTINGS.roadWidth;
+    ctx.strokeStyle = "#555";
+    ctx.stroke();
+    
+    // Şerit Çizgileri
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(255,255,255,0.5)";
+    ctx.setLineDash([30, 50]);
+    ctx.lineDashOffset = -player.y;
+    ctx.stroke();
+    
+    ctx.setLineDash([]);
+}
+
+function updateHUD() {
+    // Hız
+    document.getElementById('speed-display').innerHTML = Math.floor(Math.abs(player.speed) * 12) + ' <span style="font-size:12px">km/h</span>';
+    
+    // Kalan Mesafe
+    let distRemaining = Math.max(0, SETTINGS.totalDistance - (player.distanceTraveled / 10)); // Ölçekleme
+    document.getElementById('dist-display').innerText = Math.floor(distRemaining) + "m";
+
+    // Nitro Bar
+    document.getElementById('nitro-bar').style.width = player.nitroAmount + "%";
+
+    // Sıralama Hesapla
+    // Araçları Y pozisyonuna göre sırala (Y ne kadar küçükse o kadar ileride)
+    let sortedCars = [...cars].sort((a, b) => a.y - b.y);
+    let playerRank = sortedCars.findIndex(c => c === player) + 1;
+    document.getElementById('current-pos').innerText = playerRank;
+
+    // Bitiş Kontrolü
+    if (distRemaining <= 0 && gameActive) {
+        gameActive = false;
+        document.getElementById('finish-screen').style.display = 'flex';
+        document.getElementById('finish-result').innerText = "Sıralama: " + playerRank + ".";
+    }
+}
+
+/**
+ * ANA OYUN DÖNGÜSÜ
+ */
+function gameLoop() {
+    if(!gameActive) {
+        // Oyun bittiyse bile son kareyi çizmek yerine HUD güncellenmeli
+        return; 
+    }
+
+    // Ekranı temizle
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 1. Yolu Çiz
+    drawRoad();
+
+    // 2. Araçları Güncelle ve Çiz
+    checkCollisions();
+
+    // Render Sırası: Uzaktakiler önce çizilir (Y koordinatı daha küçük olanlar [daha negatif])
+    // Ancak ekran koordinatlarında YUKARI negatif. O yüzden Y'si küçük olan (ilerideki) önce çizilmemeli.
+    // Top-down'da Y'si büyük olan (ekranın altı) en son çizilmeli ki öndekini kapatsın.
+    // Oyunda İLERİ gitmek Y'yi azaltıyor. Yani Y'si BÜYÜK olan (GERİDEKİ) önce çizilmeli?
+    // Hayır, Y'si küçük olan (İLERİDEKİ) önce çizilmeli ki GERİDEKİ (Y'si büyük) onun üzerine binebilsin.
+    // Bekle, Top-Down'da üst üste binme pek olmaz ama doğru sıralama Y'ye (derinliğe) göredir.
+    
+    const renderList = [...cars].sort((a, b) => a.y - b.y); // En ileri giden (küçük Y) önce çizilir
+
+    renderList.forEach(car => {
+        car.update();
+        car.draw();
+    });
+
+    // 3. HUD Güncelle
+    updateHUD();
+
+    requestAnimationFrame(gameLoop);
+}
+
+// Pencere boyutu değişirse
+window.addEventListener('resize', () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+});
+
+// Başlat
+init();
+
+</script>
+</body>
+</html>
